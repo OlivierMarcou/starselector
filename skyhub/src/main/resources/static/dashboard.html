@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkyHub — tableau de bord</title>
+<style>
+  :root { --bg:#0e1116; --panel:#1a1f29; --panel2:#222936; --line:#2c3442;
+          --txt:#cfd6e1; --dim:#8a96a8; --accent:#6fb1ff; --ok:#7fce7f; --warn:#e0a955; --ko:#e0705a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,sans-serif; }
+  header { padding:14px 20px; background:var(--panel); border-bottom:1px solid var(--line);
+           display:flex; align-items:baseline; gap:16px; }
+  header h1 { font-size:17px; margin:0; color:#eef3fa; letter-spacing:.5px; }
+  header .clock { margin-left:auto; font-family:ui-monospace,monospace; color:var(--dim); font-size:13px; }
+  .grid { display:grid; gap:14px; padding:16px 20px;
+          grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); align-items:start; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .panel > h2 { font-size:12px; text-transform:uppercase; letter-spacing:1px; color:var(--dim);
+                margin:0; padding:10px 14px; border-bottom:1px solid var(--line); background:var(--panel2);
+                display:flex; align-items:center; gap:8px; }
+  .panel .body { padding:12px 14px; }
+  .row { display:flex; justify-content:space-between; gap:10px; padding:3px 0; font-size:14px; }
+  .row .k { color:var(--dim); } .row .v { font-family:ui-monospace,monospace; text-align:right; }
+  .dot { width:8px; height:8px; border-radius:50%; display:inline-block; background:var(--ko); }
+  .dot.on { background:var(--ok); } .dot.warn { background:var(--warn); }
+  .muted { color:var(--dim); font-size:13px; }
+  .cam { border-top:1px dashed var(--line); padding-top:10px; margin-top:10px; }
+  .cam:first-child { border-top:none; padding-top:0; margin-top:0; }
+  .cam img { width:100%; border-radius:6px; display:block; background:#000; cursor:pointer; }
+  .cam .meta { font-family:ui-monospace,monospace; font-size:11px; color:var(--dim); margin-top:6px; line-height:1.5; }
+  .cam-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:12px; }
+  .cam-grid .cam { border-top:none; padding-top:0; margin-top:0; }
+  .badge { font-size:10px; padding:1px 7px; border-radius:10px; background:var(--panel2); color:var(--accent);
+           border:1px solid var(--line); text-transform:uppercase; letter-spacing:.5px; }
+  .badge.role-guide { color:var(--warn); }
+  .badge.role-img { color:var(--ok); }
+  .wx-now { display:flex; align-items:center; gap:14px; }
+  .wx-now .t { font-size:34px; font-weight:300; }
+  .wx-now .ic { font-size:34px; }
+  .wx-sub { color:var(--dim); font-size:13px; margin-top:2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🔭 SkyHub</h1>
+  <span class="muted" id="hubStatus">connexion…</span>
+  <span class="clock" id="clock"></span>
+</header>
+
+<div class="grid">
+  <!-- TÉLESCOPE -->
+  <div class="panel">
+    <h2><span class="dot" id="scopeDot"></span> Télescope / monture</h2>
+    <div class="body" id="scope"><span class="muted">…</span></div>
+  </div>
+
+  <!-- CIBLE -->
+  <div class="panel">
+    <h2>🎯 Cible en cours</h2>
+    <div class="body" id="target"><span class="muted">…</span></div>
+  </div>
+
+  <!-- CAMÉRAS -->
+  <div class="panel">
+    <h2>📷 Caméras connectées</h2>
+    <div class="body" id="cams"><span class="muted">…</span></div>
+  </div>
+
+  <!-- MÉTÉO -->
+  <div class="panel">
+    <h2>🌤️ Météo dans 1 h</h2>
+    <div class="body" id="weather"><span class="muted">…</span></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const f = (n, d=2) => (n==null || isNaN(n)) ? '—' : Number(n).toFixed(d);
+
+// Base API : si la page est servie par SkyHub (http), on utilise des chemins relatifs.
+// Si elle est ouverte en file:// (double-clic), on pointe explicitement vers SkyHub.
+const API = location.protocol === 'file:' ? 'http://localhost:8080' : '';
+function api(path){ return API + path; }
+
+// RA degrés -> hms ; Dec degrés -> dms
+function raHMS(deg){ let h=((deg%360)+360)%360/15, H=h|0, m=(h-H)*60, M=m|0, s=((m-M)*60); 
+  return `${String(H).padStart(2,'0')}h${String(M).padStart(2,'0')}m${s.toFixed(1)}s`; }
+function decDMS(deg){ let g=deg<0?'-':'+'; deg=Math.abs(deg); let D=deg|0, m=(deg-D)*60, M=m|0, s=((m-M)*60);
+  return `${g}${String(D).padStart(2,'0')}°${String(M).padStart(2,'0')}'${s.toFixed(0)}"`; }
+
+let lastPos = null;
+
+async function scope(){
+  try{
+    const r = await fetch(api('/api/position')); 
+    if(!r.ok) throw 0;
+    const p = await r.json(); lastPos = p;
+    $('scopeDot').className = 'dot on';
+    $('scope').innerHTML =
+      row('Monture', p.name ?? '—') +
+      row('AD (RA)', `${raHMS(p.ra)}  <span class="muted">${f(p.ra,3)}°</span>`) +
+      row('Déc (Dec)', `${decDMS(p.dec)}  <span class="muted">${f(p.dec,3)}°</span>`) +
+      row('Suivi', p.tracking ? '<span style="color:var(--ok)">actif</span>' : '<span style="color:var(--warn)">arrêté</span>') +
+      row('Alignement', p.aligned ? '<span style="color:var(--ok)">✔ alignée</span>' : '<span style="color:var(--warn)">non alignée</span>') +
+      (p.slewing ? row('État', '<span style="color:var(--accent)">⟳ pointage…</span>') : '') +
+      (p.status ? row('Statut', p.status) : '');
+  }catch(e){
+    $('scopeDot').className = 'dot';
+    $('scope').innerHTML = '<span class="muted">télescope injoignable</span>';
+  }
+}
+
+async function target(){
+  try{
+    const r = await fetch(api('/api/target')); const t = await r.json();
+    if(!t || t.target===null || (!t.name && t.ra==null)){ 
+      $('target').innerHTML = '<span class="muted">aucune cible désignée — cliquez un objet dans Star Selector</span>'; return; }
+    let html = row('Objet', `${t.name || 'sans nom'} <span class="badge">${t.action||''}</span>`) +
+      (t.ra!=null ? row('AD (RA)', `${raHMS(t.ra)}  <span class="muted">${f(t.ra,3)}°</span>`) : '') +
+      (t.dec!=null ? row('Déc (Dec)', `${decDMS(t.dec)}  <span class="muted">${f(t.dec,3)}°</span>`) : '');
+    // écart entre cible et position courante
+    if(t.ra!=null && lastPos){
+      let dRa = Math.abs(((t.ra-lastPos.ra+540)%360)-180)*Math.cos(t.dec*Math.PI/180);
+      let dDec = Math.abs(t.dec-lastPos.dec);
+      let sep = Math.hypot(dRa,dDec);
+      html += row('Écart actuel', sep<0.02 ? '<span style="color:var(--ok)">centré ✔</span>' : `${f(sep,2)}°`);
+    }
+    if(t.since) html += row('Depuis', new Date(t.since).toLocaleTimeString());
+    $('target').innerHTML = html;
+  }catch(e){ $('target').innerHTML = '<span class="muted">—</span>'; }
+}
+
+async function cams(){
+  try{
+    const r = await fetch(api('/api/cameras?limit=6')); const l = await r.json();
+    if(!l.length){ $('cams').innerHTML = '<span class="muted">aucune image reçue pour le moment</span>'; return; }
+    // sélecteur : quelle caméra apparaît dans le site Frogans
+    let sel = `<div class="row" style="margin-bottom:8px"><span class="k">Caméra du site Frogans</span>`
+      + `<select id="fsdlCam" class="v" onchange="pickFsdlCam(this.value)" style="background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:4px">`
+      + `<option value="">première</option>`
+      + l.map(p=>`<option value="${(p.camera_id||p.camera||'').replace(/"/g,'')}">${p.camera||'?'}</option>`).join('')
+      + `</select></div>`;
+    $('cams').innerHTML = sel + `<div class="cam-grid">` + l.map(p=>{
+      const n=(p.name||'').replace(/\.fits$/,'');
+      const exp=p.exposure_us? (p.exposure_us/1e6).toFixed(1)+'s':'—';
+      const role = p.role || 'imagerie';
+      const cls = role==='guidage' ? 'role-guide' : 'role-img';
+      const age = p.date ? Math.round((Date.now()-new Date(p.date).getTime())/1000) : null;
+      const fresh = age!=null && age<120;
+      return `<div class="cam">
+        <div class="row"><span class="k" title="${p.camera_id||''}">${p.camera||'caméra'}</span>
+          <span class="badge ${cls}">${role}</span></div>
+        <img src="${API}/api/previews/${n}/image" loading="lazy" onclick="window.open(this.src)">
+        <div class="meta">
+          <span class="dot ${fresh?'on':''}"></span> ${age!=null? (age<90?'il y a '+age+'s':new Date(p.date).toLocaleTimeString()) : ''}<br>
+          pose ${exp} · gain ${p.gain??'—'} · ${p.width||'?'}×${p.height||'?'}
+        </div>
+      </div>`;
+    }).join('') + `</div>`;
+  }catch(e){ $('cams').innerHTML = '<span class="muted">—</span>'; }
+}
+
+const WMO = { 0:['☀️','ciel clair'],1:['🌤️','plutôt clair'],2:['⛅','partiellement nuageux'],3:['☁️','couvert'],
+  45:['🌫️','brouillard'],48:['🌫️','brouillard givrant'],51:['🌦️','bruine légère'],53:['🌦️','bruine'],55:['🌧️','bruine dense'],
+  61:['🌧️','pluie faible'],63:['🌧️','pluie'],65:['🌧️','forte pluie'],71:['🌨️','neige faible'],73:['🌨️','neige'],75:['❄️','forte neige'],
+  80:['🌦️','averses'],81:['🌦️','averses'],82:['⛈️','fortes averses'],95:['⛈️','orage'],96:['⛈️','orage grêle'],99:['⛈️','orage grêle'] };
+
+async function weather(){
+  try{
+    let url=api('/api/weather');
+    if(lastPos && lastPos.lat!=null && lastPos.lon!=null) url+=`?lat=${lastPos.lat}&lon=${lastPos.lon}`;
+    const r=await fetch(url); if(!r.ok) throw 0;
+    const w=await r.json(); const H=w.hourly;
+    // index de l'heure la plus proche de maintenant + 1h
+    const target=Date.now()+3600*1000;
+    let idx=0, best=1e15;
+    H.time.forEach((t,i)=>{ const d=Math.abs(new Date(t).getTime()-target); if(d<best){best=d;idx=i;} });
+    const code=H.weather_code[idx], wd=WMO[code]||['•','—'];
+    const cloud=H.cloud_cover[idx];
+    let cloudNote='';
+    if(cloud<20) cloudNote=' <span style="color:var(--ok)">— ciel dégagé</span>';
+    else if(cloud>70) cloudNote=' <span style="color:var(--warn)">— couvert</span>';
+    $('weather').innerHTML =
+      `<div class="wx-now"><span class="ic">${wd[0]}</span>
+         <div><span class="t">${f(H.temperature_2m[idx],0)}°C</span>
+         <div class="wx-sub">${wd[1]} · à ${new Date(H.time[idx]).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</div></div></div>
+       <div style="margin-top:10px">
+         ${row('Couverture nuageuse', cloud+' %'+cloudNote)}
+         ${row('Humidité', H.relative_humidity_2m[idx]+' %')}
+         ${row('Vent', f(H.wind_speed_10m[idx],0)+' km/h')}
+         ${row('Précipitations', f(H.precipitation[idx],1)+' mm')}
+       </div>`;
+  }catch(e){ $('weather').innerHTML='<span class="muted">météo indisponible</span>'; }
+}
+
+function row(k,v){ return `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`; }
+
+async function pickFsdlCam(id){
+  try{ await fetch(api('/fsdl/camera-selection'),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({camera_id:id})}); }
+  catch(e){}
+}
+
+async function hub(){
+  try{ const s=await(await fetch(api('/api/status'))).json();
+    $('hubStatus').innerHTML = `pilote ${s.mount_ok?'<span style="color:var(--ok)">connecté</span>':'<span style="color:var(--ko)">hors ligne</span>'} · ${s.previews} preview(s)`;
+  }catch(e){ $('hubStatus').textContent='hub injoignable'; }
+}
+
+function clock(){ $('clock').textContent = new Date().toLocaleString(); }
+
+// cadences : position rapide, le reste plus lent
+clock(); hub(); scope(); target(); cams(); weather();
+setInterval(clock, 1000);
+setInterval(scope, 2000);
+setInterval(target, 3000);
+setInterval(hub, 5000);
+setInterval(cams, 8000);
+setInterval(weather, 600000);   // météo toutes les 10 min
+</script>
+</body>
+</html>

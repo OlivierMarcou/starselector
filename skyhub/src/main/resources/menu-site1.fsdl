@@ -1,0 +1,55 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<frogans-fsdl version='4.0'>
+<slide kind='display' expire='yes' delay='5' autoretry='silent-limited' maxretries='4'>
+<next file='/home.fsdl' fetch='retrieve'/>
+<auxfile auxid='bg' file='/bk.png' fetch='retrieve' usecache='yes'/>
+<resimage resid='bg-r' size='640,480' auxref='bg' selection='entire' aspect='base'/>
+<layer combine='add' leapout='all' resref='bg-r' pos='0,0'/>
+<setfont fontid='fo1' name='DejaVu-Sans-Mono/Book' height='18.0' color='#fbff00'/>
+<setfont fontid='fo2' name='DejaVu-Sans/Book' height='9.0' color='#ffffff'/>
+<restext resid='title' size='500,100' stacking='rows-ttb' fontref='fo1' textalign='center' linespace='50'>
+<text>Menu</text>
+</restext>
+<restext resid='text-tele' size='320,31' stacking='rows-ttb' fontref='fo2' textalign='begin'> 
+<text>Téléscope</text> 
+</restext> 
+<restext resid='text-tele-hover' size='320,31' stacking='rows-ttb' fontref='fo2' textalign='begin'> 
+<text>- Téléscope -</text> 
+</restext> 
+<restext resid='text-cam' size='320,31' stacking='rows-ttb' fontref='fo2' textalign='begin'> 
+<text>Caméra</text> 
+</restext> 
+<restext resid='text-cam-hover' size='320,31' stacking='rows-ttb' fontref='fo2' textalign='begin'> 
+<text>- Caméra -</text> 
+</restext> 
+<restext resid='text-cible' size='320,31' stacking='rows-ttb' fontref='fo2' textalign='begin'> 
+<text>Cible</text> 
+</restext> 
+<restext resid='text-cible-hover' size='320,31' stacking='rows-ttb' fontref='fo2' textalign='begin'> 
+<text>- Cible -</text> 
+</restext> 
+<restext resid='text-meteo' size='320,31' stacking='rows-ttb' fontref='fo2' textalign='begin'> 
+<text>Météo</text> 
+</restext> 
+<restext resid='text-meteo-hover' size='320,31' stacking='rows-ttb' fontref='fo2' textalign='begin'> 
+<text>- Météo -</text> 
+</restext> 
+<resdraw resid='lien-bg' size='600,50' color='#033f66' figure='fill-roundrect' round='20,20'/> 
+<button goto='frogans-site' address='test*site-3' >
+<layer combine='add' leapout='lead' visible='always' resref='lien-bg'  pos='320,110' align='center-middle'/> 
+<layer combine='clip' leapout='lead' resref='text-cam' pos='320,110' align='center-middle' visible='selected'/>
+<layer combine='clip' leapout='lead' resref='text-cam-hover' pos='320,110' align='center-middle' visible='not-selected'/>
+</button>
+<button goto='frogans-site' address='test*site-2' >
+<layer combine='add' leapout='lead' visible='always' resref='lien-bg'  pos='320,170' align='center-middle'/> 
+<layer combine='clip' leapout='lead' resref='text-tele' pos='320,170' align='center-middle' visible='selected'/>
+<layer combine='clip' leapout='lead' resref='text-tele-hover' pos='320,170' align='center-middle' visible='not-selected'/>
+</button>
+<button goto='frogans-site' address='test*site-4' >
+<layer combine='add' leapout='lead' visible='always' resref='lien-bg'  pos='320,230' align='center-middle'/> 
+<layer combine='clip' leapout='lead' resref='text-cible' pos='320,230' align='center-middle' visible='selected'/>
+<layer combine='clip' leapout='lead' resref='text-cible-hover' pos='320,230' align='center-middle' visible='not-selected'/>
+</button>
+<layer combine='add' leapout='lead' resref='title' pos='320,30' align='center-top'/>
+</slide>
+</frogans-fsdl>

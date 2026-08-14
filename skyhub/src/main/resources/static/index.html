@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkyHub</title>
+<style>
+  body { background:#14171c; color:#cfd6e1; font-family:system-ui,sans-serif; margin:0; }
+  header { padding:12px 20px; background:#1b1f27; display:flex; gap:24px; align-items:baseline; flex-wrap:wrap; }
+  h1 { font-size:18px; margin:0; color:#e8edf5; }
+  #scope { font-family:ui-monospace,monospace; font-size:14px; }
+  .ok { color:#7fce7f; } .ko { color:#e09a55; }
+  #grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:14px; padding:16px 20px; }
+  .card { background:#1b1f27; border-radius:8px; overflow:hidden; }
+  .card img { width:100%; display:block; cursor:pointer; }
+  .card .m { padding:8px 10px; font-size:12px; font-family:ui-monospace,monospace; color:#9aa6b6; }
+  .card .m b { color:#cfd6e1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SkyHub</h1>
+  <span id="scope">télescope : …</span>
+  <span id="count"></span>
+</header>
+<div id="grid"></div>
+<script>
+async function scope() {
+  const el = document.getElementById('scope');
+  try {
+    const r = await fetch('/api/position');
+    if (!r.ok) throw 0;
+    const p = await r.json();
+    el.innerHTML = `télescope : <span class="ok">${p.name}</span>  RA ${p.ra.toFixed(4)}°  Dec ${p.dec.toFixed(4)}°  ` +
+      `${p.tracking ? 'suivi' : 'suivi arrêté'}, ${p.aligned ? 'alignée' : 'non alignée'}`;
+  } catch (e) { el.innerHTML = 'télescope : <span class="ko">injoignable</span>'; }
+}
+async function previews() {
+  const r = await fetch('/api/previews?limit=100');
+  const l = await r.json();
+  document.getElementById('count').textContent = l.length + ' preview(s)';
+  document.getElementById('grid').innerHTML = l.map(p => {
+    const n = (p.name || '').replace(/\.fits$/, '');
+    const exp = p.exposure_us ? (p.exposure_us / 1e6).toFixed(1) + 's' : '';
+    return `<div class="card">
+      <img src="/api/previews/${n}/image" loading="lazy" onclick="window.open(this.src)">
+      <div class="m"><b>${n}</b><br>${p.camera || ''} — ${exp} gain ${p.gain ?? ''} — ${p.date || ''}</div>
+    </div>`;
+  }).join('');
+}
+scope(); previews();
+setInterval(scope, 2000);
+setInterval(previews, 10000);
+</script>
+</body>
+</html>
